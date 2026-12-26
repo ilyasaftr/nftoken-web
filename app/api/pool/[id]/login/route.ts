@@ -6,6 +6,18 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
+/** Absolute URL on the public host (Envoy terminates TLS in front of us). */
+function publicUrl(request: Request, path: string): URL {
+  const url = new URL(path, request.url);
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (host) {
+    url.host = host;
+    url.protocol = request.headers.get("x-forwarded-proto") ?? "https";
+    url.port = "";
+  }
+  return url;
+}
+
 /**
  * GET /api/pool/[id]/login?device=hp|pc|tv
  * Dynamically generates a fresh live Netflix session token for this account
@@ -21,7 +33,7 @@ export async function GET(
   const { id } = await params;
   const device = new URL(request.url).searchParams.get("device");
   if (!isLoginDevice(device)) {
-    const url = new URL("/", request.url);
+    const url = publicUrl(request, "/");
     url.searchParams.set("error", "choose_device");
     return NextResponse.redirect(url, { status: 302 });
   }
@@ -45,7 +57,7 @@ export async function GET(
   }
 
   // 3. Fallback: return to pool with notice
-  const url = new URL("/", request.url);
+  const url = publicUrl(request, "/");
   url.searchParams.set("error", "account_expired");
   return NextResponse.redirect(url, { status: 302 });
 }
