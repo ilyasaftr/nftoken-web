@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 /**
  * GET /api/cron/check
- * Runs every 30 minutes (via Vercel Cron or external webhook).
+ * Recheck endpoint; the app also rechecks itself every 15 minutes via instrumentation.ts.
  * Rechecks all existing pool cookies against Netflix, mints fresh tokens,
  * marks dead accounts, and updates the Upstash Redis database.
  */

@@ -358,7 +358,7 @@ function AdminDashboard({
       const data = await res.json();
       if (data.ok && data.result) {
         setMessage(
-          `✓ Pool rechecked! ${data.result.working} working · ${data.result.dead} dead · tokens freshly minted. Auto-refresh runs every 30 mins.`
+          `✓ Pool rechecked! ${data.result.working} working · ${data.result.dead} dead · tokens freshly minted. Auto-refresh runs every 15 mins.`
         );
         if (data.entries) setEntries(data.entries);
         else await refresh();
