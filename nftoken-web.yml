@@ -1,0 +1,32 @@
+services:
+  nftoken-web:
+    container_name: nftoken-web
+    hostname: nftoken-web
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nftoken-web:local
+    environment:
+      - TZ=Asia/Jakarta
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+    env_file:
+      - .env
+    volumes:
+      - nftoken-data:/app/data
+    networks:
+      - ilyasa-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  nftoken-data:
+
+networks:
+  ilyasa-network:
+    external: true

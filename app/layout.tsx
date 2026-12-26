@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "nftoken · login-url utility",
   description:
-    "Exchange a Netflix session cookie for a one-tap login URL. Paste NetflixId, generate, open.",
+    "Exchange a Netflix session cookie for device login URLs (HP, PC/Laptop, TV). Paste NetflixId, generate, choose your device.",
 };
 
 export default function RootLayout({

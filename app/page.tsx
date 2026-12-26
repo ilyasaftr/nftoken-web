@@ -15,6 +15,12 @@ import {
   newSavedCookie,
   persistSaved,
 } from "@/lib/storage";
+import {
+  LOGIN_DEVICES,
+  deviceLoginLinks,
+  formatDeviceLoginLinks,
+  type LoginDevice,
+} from "@/lib/devices";
 
 type NavSection = "overview" | "generate" | "cookies" | "custom" | "vault";
 
@@ -30,6 +36,80 @@ type PublicPoolEntry = {
   addedAt: number;
 };
 
+
+type DeviceLink = {
+  label: string;
+  href: string;
+  copyText?: string;
+  onCopy?: () => void;
+};
+
+/**
+ * Device-first login actions: the user picks HP, PC/Laptop, or TV
+ * before opening Netflix, instead of one generic one-tap link.
+ */
+function DeviceLoginActions({
+  links,
+  copyAllText,
+  copyKey,
+  copiedId,
+  onCopy,
+}: {
+  links: DeviceLink[];
+  copyAllText?: string;
+  copyKey: string;
+  copiedId: string | null;
+  onCopy: (text: string, id: string) => void;
+}) {
+  if (links.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "8px", width: "100%" }}>
+      <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>
+        Choose your device first
+      </div>
+      {links.map((link) => {
+        const key = `${copyKey}-${link.label}`;
+        return (
+          <div
+            key={link.label}
+            style={{ display: "flex", gap: "8px", alignItems: "stretch", flexWrap: "wrap" }}
+          >
+            <a
+              className="btn-launch"
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ flex: "1 1 160px", justifyContent: "center", textAlign: "center" }}
+            >
+              Link Login {link.label}
+            </a>
+            {(link.copyText || link.onCopy) && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() =>
+                  link.onCopy ? link.onCopy() : onCopy(link.copyText ?? "", key)
+                }
+              >
+                {copiedId === key ? "copied ✓" : "copy"}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {copyAllText && (
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => onCopy(copyAllText, `${copyKey}-all`)}
+        >
+          {copiedId === `${copyKey}-all` ? "copied ✓" : "copy all device links"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function Page() {
   const [activeNav, setActiveNav] = useState<NavSection>("overview");
   const [poolEntries, setPoolEntries] = useState<PublicPoolEntry[]>([]);
@@ -39,7 +119,6 @@ export default function Page() {
   const [randomEntry, setRandomEntry] = useState<PublicPoolEntry | null>(null);
   const [randomGenerating, setRandomGenerating] = useState(false);
   const [randomError, setRandomError] = useState<string | null>(null);
-  const [randomCopied, setRandomCopied] = useState(false);
 
   // Pool country filter & search
   const [selectedCountry, setSelectedCountry] = useState("all");
@@ -54,7 +133,6 @@ export default function Page() {
     expiry_text: string;
     country?: string;
   } | null>(null);
-  const [customCopied, setCustomCopied] = useState(false);
 
   // Vault
   const [vaultItems, setVaultItems] = useState<SavedCookie[]>([]);
@@ -83,7 +161,6 @@ export default function Page() {
   async function generateRandomLink() {
     setRandomGenerating(true);
     setRandomError(null);
-    setRandomCopied(false);
     try {
       const res = await fetch("/api/pool/random", { method: "POST" });
       const data = await res.json();
@@ -93,15 +170,6 @@ export default function Page() {
       }
       const entry = data.entry || data;
       setRandomEntry(entry);
-      if (entry.loginUrl) {
-        try {
-          await navigator.clipboard.writeText(entry.loginUrl);
-          setRandomCopied(true);
-          setTimeout(() => setRandomCopied(false), 2000);
-        } catch {
-          /* clipboard blocked */
-        }
-      }
     } catch (err) {
       setRandomError(
         "Network error: " + (err instanceof Error ? err.message : String(err)),
@@ -124,13 +192,22 @@ export default function Page() {
     }
   }
 
-  async function handleCopyCardLink(id: string, fallbackUrl?: string) {
+  async function handleCopyCardLink(
+    id: string,
+    device: LoginDevice,
+    fallbackUrl?: string,
+  ) {
     try {
-      const res = await fetch(`/api/pool/${id}/login`, { method: "POST" });
+      const res = await fetch(`/api/pool/${id}/login?device=${device}`, {
+        method: "POST",
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.loginUrl) {
-          await copyToClipboard(data.loginUrl, id);
+          const label =
+            deviceLoginLinks(data.loginUrl).find((l) => l.device === device)
+              ?.label ?? device;
+          await copyToClipboard(data.loginUrl, `${id}-${label}`);
           return;
         }
       }
@@ -138,7 +215,12 @@ export default function Page() {
       /* ignore */
     }
     if (fallbackUrl) {
-      await copyToClipboard(fallbackUrl, id);
+      const link = deviceLoginLinks(fallbackUrl).find(
+        (l) => l.device === device,
+      );
+      if (link) {
+        await copyToClipboard(link.url, `${id}-${link.label}`);
+      }
     }
   }
 
@@ -396,8 +478,8 @@ export default function Page() {
                     </svg>
                     Auto-Login
                   </div>
-                  <div className="stat-card-value">1-Tap</div>
-                  <div className="stat-card-foot">ready for instant launch</div>
+                  <div className="stat-card-value">HP / PC / TV</div>
+                  <div className="stat-card-foot">choose your device first</div>
                 </div>
 
                 <div className="stat-card">
@@ -557,25 +639,21 @@ export default function Page() {
                     <div className="result-meta">
                       {randomEntry.label ? `${randomEntry.label} · ` : ""}
                       NetflixId {randomEntry.preview}
-                      {randomCopied ? " · (Copied to clipboard!)" : ""}
+
                     </div>
 
                     <div className="result-actions">
-                      <a
-                        className="btn-launch"
-                        href={randomEntry.loginUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        🚀 Open Netflix (1-Tap Login)
-                      </a>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={() => copyToClipboard(randomEntry.loginUrl, "random")}
-                      >
-                        {copiedId === "random" || randomCopied ? "copied ✓" : "copy link"}
-                      </button>
+                      <DeviceLoginActions
+                        links={deviceLoginLinks(randomEntry.loginUrl).map((l) => ({
+                          label: l.label,
+                          href: l.url,
+                          copyText: l.url,
+                        }))}
+                        copyAllText={formatDeviceLoginLinks(randomEntry.loginUrl)}
+                        copyKey="random"
+                        copiedId={copiedId}
+                        onCopy={copyToClipboard}
+                      />
                       <button
                         type="button"
                         className="btn-secondary"
@@ -676,22 +754,22 @@ export default function Page() {
                         </div>
                       </div>
                       <div className="cdc-actions">
-                        <a
-                          className="btn-launch"
-                          href={`/api/pool/${c.id}/login`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Opens Netflix with a freshly minted session token"
-                        >
-                          🚀 Open
-                        </a>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={() => handleCopyCardLink(c.id, c.loginUrl)}
-                        >
-                          {copiedId === c.id ? "copied ✓" : "copy"}
-                        </button>
+                        <DeviceLoginActions
+                          links={LOGIN_DEVICES.map((device) => ({
+                            label:
+                              device === "hp"
+                                ? "HP"
+                                : device === "pc"
+                                  ? "PC/Laptop"
+                                  : "TV",
+                            href: `/api/pool/${c.id}/login?device=${device}`,
+                            onCopy: () =>
+                              handleCopyCardLink(c.id, device, c.loginUrl),
+                          }))}
+                          copyKey={c.id}
+                          copiedId={copiedId}
+                          onCopy={copyToClipboard}
+                        />
                       </div>
                     </div>
                   ))}
@@ -708,7 +786,7 @@ export default function Page() {
               <div className="page-category">CUSTOM</div>
               <h1 className="page-title">Custom Cookie</h1>
               <p className="page-desc">
-                Paste any Netflix cookie string to test validity and generate your personal 1-tap login link.
+                Paste any Netflix cookie string to test validity and generate login links for your device (HP, PC/Laptop, or TV).
               </p>
 
               <div className="feature-card">
@@ -748,25 +826,17 @@ export default function Page() {
                       Expires: {customResult.expiry_text || "Unknown"}
                     </div>
                     <div className="result-actions">
-                      <a
-                        className="btn-launch"
-                        href={customResult.login_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        🚀 Open Netflix
-                      </a>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        onClick={() => {
-                          copyToClipboard(customResult.login_url);
-                          setCustomCopied(true);
-                          setTimeout(() => setCustomCopied(false), 1500);
-                        }}
-                      >
-                        {customCopied ? "copied ✓" : "copy link"}
-                      </button>
+                      <DeviceLoginActions
+                        links={deviceLoginLinks(customResult.login_url).map((l) => ({
+                          label: l.label,
+                          href: l.url,
+                          copyText: l.url,
+                        }))}
+                        copyAllText={formatDeviceLoginLinks(customResult.login_url)}
+                        copyKey="custom"
+                        copiedId={copiedId}
+                        onCopy={copyToClipboard}
+                      />
                     </div>
                   </div>
                 )}
@@ -813,14 +883,17 @@ export default function Page() {
                       </div>
                       <div className="cdc-actions">
                         {item.loginUrl && (
-                          <a
-                            className="btn-launch"
-                            href={item.loginUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            🚀 Open
-                          </a>
+                          <DeviceLoginActions
+                            links={deviceLoginLinks(item.loginUrl).map((l) => ({
+                              label: l.label,
+                              href: l.url,
+                              copyText: l.url,
+                            }))}
+                            copyAllText={formatDeviceLoginLinks(item.loginUrl)}
+                            copyKey={item.id}
+                            copiedId={copiedId}
+                            onCopy={copyToClipboard}
+                          />
                         )}
                         <button
                           type="button"
