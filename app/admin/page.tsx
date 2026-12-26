@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useCallback, useEffect, useState, useMemo } from "react";
+import type { AccountInfo } from "@/lib/account";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -20,7 +21,48 @@ type PoolEntry = {
   expiryText?: string;
   addedAt: number;
   lastChecked?: number;
+  account?: AccountInfo;
 };
+
+/** Full account details for the admin inventory (personal fields included). */
+function accountLines(account?: AccountInfo): string[] {
+  if (!account) return [];
+  const lines: string[] = [];
+  const head = [
+    account.planName,
+    account.quality,
+    account.maxStreams ? `${account.maxStreams} screens` : undefined,
+    account.membershipStatus,
+    account.onHold ? "ON HOLD" : undefined,
+  ].filter(Boolean);
+  if (head.length) lines.push(head.join(" · "));
+  const billing = [
+    account.nextBillingDate ? `Next billing ${account.nextBillingDate}` : undefined,
+    account.memberSince ? `Member since ${account.memberSince}` : undefined,
+    account.extraMembersMax
+      ? `Extra members ${account.extraMembersUsed ?? 0}/${account.extraMembersMax}`
+      : undefined,
+  ].filter(Boolean);
+  if (billing.length) lines.push(billing.join(" · "));
+  const owner = [account.name, account.email, account.phone].filter(Boolean);
+  if (owner.length) lines.push(owner.join(" · "));
+  if (account.paymentMethods?.length) {
+    lines.push(
+      `Payment: ${account.paymentMethods.map((pm) => `${pm.brand} •••• ${pm.last4}`).join(", ")}`,
+    );
+  }
+  if (account.profiles?.length) {
+    lines.push(
+      `Profiles: ${account.profiles.map((p) => `${p.name}${p.isOwner ? " (owner)" : ""}${p.isKids ? " (kids)" : ""}${p.isLocked ? " (locked)" : ""} [${p.maturity}]`).join(", ")}`,
+    );
+  }
+  if (account.extraSlots?.length) {
+    lines.push(
+      `Extra slots: ${account.extraSlots.map((s) => `${s.name} <${s.email}> ${s.state}`).join(", ")}`,
+    );
+  }
+  return lines;
+}
 
 /* ------------------------------------------------------------------ */
 /*  API calls                                                          */
@@ -628,6 +670,14 @@ function AdminDashboard({
                         {it.expiryText ? `Expires ${it.expiryText}` : it.message || "—"}
                         {it.source ? ` · From ${it.source}` : ""}
                       </div>
+                      {accountLines(it.account).map((line) => (
+                        <div
+                          key={line}
+                          style={{ fontSize: "0.76rem", color: "var(--ink-secondary)", marginTop: "2px" }}
+                        >
+                          {line}
+                        </div>
+                      ))}
                     </div>
                   </div>
 

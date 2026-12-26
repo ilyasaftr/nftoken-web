@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { poolGetWorking, poolPatch, type PublicPoolEntry } from "@/lib/pool";
 import { extractCookieDict } from "@/lib/cookies";
+import { toPublicAccountInfo } from "@/lib/account";
 import { fetchNftoken, ClientError } from "@/lib/client";
 
 export const runtime = "nodejs";
@@ -48,6 +49,7 @@ export async function POST() {
         expires: result.expires,
         expiryText: result.expiry_text,
         addedAt: entry.addedAt,
+        account: toPublicAccountInfo(entry.account),
       };
 
       return NextResponse.json({ entry: response });

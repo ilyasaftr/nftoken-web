@@ -15,6 +15,7 @@ import {
   newSavedCookie,
   persistSaved,
 } from "@/lib/storage";
+import type { AccountInfo, PublicAccountInfo } from "@/lib/account";
 import {
   LOGIN_DEVICES,
   deviceLoginLinks,
@@ -34,7 +35,25 @@ type PublicPoolEntry = {
   expires?: number | null;
   expiryText?: string;
   addedAt: number;
+  account?: PublicAccountInfo;
 };
+
+/** One-line public account summary: plan, quality, billing, profiles. */
+function accountSummary(account?: PublicAccountInfo): string | null {
+  if (!account) return null;
+  const parts = [
+    account.planName,
+    account.quality,
+    account.maxStreams ? `${account.maxStreams} screens` : undefined,
+    account.nextBillingDate ? `Billing ${account.nextBillingDate}` : undefined,
+    account.profileCount ? `${account.profileCount} profiles` : undefined,
+    account.extraMembersMax
+      ? `Extra members ${account.extraMembersUsed ?? 0}/${account.extraMembersMax}`
+      : undefined,
+    account.onHold ? "ON HOLD" : undefined,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
 
 
 type DeviceLink = {
@@ -132,6 +151,7 @@ export default function Page() {
     login_url: string;
     expiry_text: string;
     country?: string;
+    account?: AccountInfo;
   } | null>(null);
 
   // Vault
@@ -639,6 +659,9 @@ export default function Page() {
                     <div className="result-meta">
                       {randomEntry.label ? `${randomEntry.label} · ` : ""}
                       NetflixId {randomEntry.preview}
+                      {accountSummary(randomEntry.account)
+                        ? ` · ${accountSummary(randomEntry.account)}`
+                        : ""}
 
                     </div>
 
@@ -751,6 +774,9 @@ export default function Page() {
                         <div className="cdc-mid">
                           <div className="cdc-label">{c.label || `NetflixId ${c.preview}`}</div>
                           <div className="cdc-exp">{c.expiryText ? `Expires: ${c.expiryText}` : "Verified session"}</div>
+                        {accountSummary(c.account) && (
+                          <div className="cdc-exp">{accountSummary(c.account)}</div>
+                        )}
                         </div>
                       </div>
                       <div className="cdc-actions">
@@ -824,6 +850,24 @@ export default function Page() {
                     </div>
                     <div className="result-meta">
                       Expires: {customResult.expiry_text || "Unknown"}
+                      {customResult.account && (
+                        <>
+                          {customResult.account.name && (
+                            <div>Account: {customResult.account.name}{customResult.account.email ? ` (${customResult.account.email})` : ""}</div>
+                          )}
+                          {accountSummary(customResult.account) && (
+                            <div>{accountSummary(customResult.account)}</div>
+                          )}
+                          {customResult.account.memberSince && (
+                            <div>Member since: {customResult.account.memberSince}</div>
+                          )}
+                          {customResult.account.profiles && (
+                            <div>
+                              Profiles: {customResult.account.profiles.map((p) => `${p.name}${p.isKids ? " (kids)" : ""}${p.isLocked ? " (locked)" : ""}`).join(", ")}
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                     <div className="result-actions">
                       <DeviceLoginActions

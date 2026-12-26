@@ -4,6 +4,7 @@ import { extractCookieDict } from "@/lib/cookies";
 import { netflixIdPreview } from "@/lib/mask";
 import { detectCountryLabel, fetchRealCountry } from "@/lib/country";
 import { fetchNftoken, ClientError } from "@/lib/client";
+import { fetchAccountInfo } from "@/lib/account";
 import {
   poolList,
   poolAddMany,
@@ -110,6 +111,10 @@ export async function POST(request: Request) {
         entry.expires = result.expires;
         entry.expiryText = result.expiry_text;
         entry.lastChecked = Date.now();
+
+        // Full account details (plan, billing, profiles); best-effort.
+        const account = await fetchAccountInfo(entry.raw);
+        if (account) entry.account = account;
 
         // If no country was in the dump text, live-fetch the REAL account country from Netflix
         if (!entry.country) {

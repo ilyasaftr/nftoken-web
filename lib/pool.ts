@@ -13,6 +13,12 @@ import path from "path";
 import { detectCountryLabel, fetchCountryViaLoginUrl } from "./country";
 import { extractCookieDict } from "./cookies";
 import { fetchNftoken, ClientError } from "./client";
+import {
+  fetchAccountInfo,
+  toPublicAccountInfo,
+  type AccountInfo,
+  type PublicAccountInfo,
+} from "./account";
 
 export type PoolStatus = "working" | "invalid" | "error" | "unchecked";
 
@@ -30,9 +36,11 @@ export interface PoolEntry {
   expiryText?: string;
   addedAt: number;
   lastChecked?: number;
+  /** Full account details incl. email/phone/payment (admin-only). */
+  account?: AccountInfo;
 }
 
-/** Public-safe subset — never exposes `raw`. */
+/** Public-safe subset — never exposes `raw` or personal account fields. */
 export interface PublicPoolEntry {
   id: string;
   label: string;
@@ -43,6 +51,7 @@ export interface PublicPoolEntry {
   expires?: number | null;
   expiryText?: string;
   addedAt: number;
+  account?: PublicAccountInfo;
 }
 
 // ---------------------------------------------------------------------------
@@ -306,6 +315,12 @@ export async function poolRecheck(batchLimit: number = 50): Promise<{ total: num
           entry.expires = result.expires;
           entry.expiryText = result.expiry_text;
           entry.lastChecked = Date.now();
+          // Refresh account details at most every 6 hours (best-effort).
+          const accountAge = Date.now() - (entry.account?.fetchedAt ?? 0);
+          if (!entry.account || accountAge > 6 * 60 * 60 * 1000) {
+            const account = await fetchAccountInfo(entry.raw);
+            if (account) entry.account = account;
+          }
         } catch (err) {
           const isClient = err instanceof ClientError;
           entry.status = isClient ? "invalid" : "error";
@@ -453,15 +468,16 @@ export async function poolPublic(): Promise<PublicPoolEntry[]> {
   triggerAutoRecheckIfNeeded();
   return entries
     .filter((e) => e.status === "working")
-    .map(({ id, label, country, preview, status, loginUrl, expires, expiryText, addedAt }) => ({
-      id,
-      label,
-      country,
-      preview,
-      status,
-      loginUrl,
-      expires,
-      expiryText,
-      addedAt,
+    .map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      country: entry.country,
+      preview: entry.preview,
+      status: entry.status,
+      loginUrl: entry.loginUrl,
+      expires: entry.expires,
+      expiryText: entry.expiryText,
+      addedAt: entry.addedAt,
+      account: toPublicAccountInfo(entry.account),
     }));
 }
