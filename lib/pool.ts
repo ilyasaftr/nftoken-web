@@ -271,7 +271,7 @@ function ensureCountries(entries: PoolEntry[]): void {
 
 let isRechecking = false;
 let lastAutoRecheckTime = 0;
-const AUTO_RECHECK_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
+const AUTO_RECHECK_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
 export async function poolRecheck(batchLimit: number = 50): Promise<{ total: number; working: number; dead: number; checked: number }> {
   if (isRechecking) {
@@ -343,6 +343,31 @@ export async function poolRecheck(batchLimit: number = 50): Promise<{ total: num
   } finally {
     isRechecking = false;
   }
+}
+
+const globalForTimer = globalThis as { __nftokenRecheckTimer?: boolean };
+
+/**
+ * Real background timer: recheck the pool every 15 minutes, first run
+ * one minute after boot. Started once from instrumentation.ts.
+ * The request-triggered check below stays as a fallback.
+ */
+export function startAutoRecheckTimer(): void {
+  if (globalForTimer.__nftokenRecheckTimer) return;
+  globalForTimer.__nftokenRecheckTimer = true;
+  const run = () => {
+    void poolRecheck()
+      .then((r) => {
+        if (r.checked > 0) {
+          console.log(
+            `[pool] auto-recheck: ${r.working} working, ${r.dead} dead, ${r.checked} checked`,
+          );
+        }
+      })
+      .catch((err) => console.error("[pool] auto-recheck failed:", err));
+  };
+  setTimeout(run, 60 * 1000).unref();
+  setInterval(run, AUTO_RECHECK_INTERVAL_MS).unref();
 }
 
 export function triggerAutoRecheckIfNeeded(): void {
